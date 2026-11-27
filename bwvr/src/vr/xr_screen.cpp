@@ -3803,12 +3803,51 @@ void XrScreen::FinishFrame() {
   Impl& s = *impl_;
   const Impl::Built& b = s.built;
   if (!s.Check(b.result, "xrEndFrame")) {
+    // The poses of the first refused frames, to find the layer at fault.
+    static int said_poses = 0;
+    if (b.result == XR_ERROR_POSE_INVALID && said_poses < 8) {
+      ++said_poses;
+      const auto say = [&s](uint32_t layer, const char* kind,
+                            const XrPosef& p) {
+        const XrQuaternionf& q = p.orientation;
+        s.log("  openxr: layer %u %s: position %g %g %g, orientation "
+              "%g %g %g %g, length %g",
+              layer, kind, p.position.x, p.position.y, p.position.z, q.x, q.y,
+              q.z, q.w, sqrtf(q.x * q.x + q.y * q.y + q.z * q.z + q.w * q.w));
+      };
+      for (uint32_t i = 0; i < b.layer_count; ++i) {
+        const XrCompositionLayerBaseHeader* layer = b.layers[i];
+        if (layer->type == XR_TYPE_COMPOSITION_LAYER_QUAD) {
+          const auto* quad =
+              reinterpret_cast<const XrCompositionLayerQuad*>(layer);
+          const char* name = "quad";
+          for (int c = 0; c < kCards; ++c) {
+            if (quad == &b.card_quads[c]) name = kCardName[c];
+          }
+          say(i, name, quad->pose);
+        } else if (layer->type == XR_TYPE_COMPOSITION_LAYER_PROJECTION) {
+          const auto* projection =
+              reinterpret_cast<const XrCompositionLayerProjection*>(layer);
+          for (uint32_t v = 0; v < projection->viewCount; ++v) {
+            say(i, "projection view", projection->views[v].pose);
+          }
+        }
+      }
+    }
     if (b.world) {
       // The runtime refused a frame. A refused frame shows nothing, so a
-      // card of that frame must not go in the next one. The newest kind goes
-      // first: the ring, then the subtitle card. A frame that fails with
-      // neither takes the hint cards away.
-      if (b.with_card[kCardKeyboard]) {
+      // card of that frame must not go in the next one. The ray goes first:
+      // it is in many frames, and while it stays, the cards that share a
+      // frame with it get the blame one after another. Then the keyboard,
+      // the ring and the subtitle card. A frame that fails with none of them
+      // takes the hint cards away.
+      if ((b.with_card[kCardRay] && !g_card_failed[kCardRay]) ||
+          (b.with_card[kCardRayTip] && !g_card_failed[kCardRayTip])) {
+        g_card_failed[kCardRay] = true;
+        g_card_failed[kCardRayTip] = true;
+        s.log("  openxr: the runtime refused a frame with the ray, so the "
+              "ray stays in the eye pictures");
+      } else if (b.with_card[kCardKeyboard]) {
         g_card_failed[kCardKeyboard] = true;
         s.log("  openxr: the runtime refused a frame with the keyboard, so "
               "the keyboard does not show");

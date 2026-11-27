@@ -3,7 +3,7 @@
 #include <stddef.h>
 
 namespace bwvr::bridge {
-constexpr uint32_t kMagic = 0x42575242, kVersion = 4;
+constexpr uint32_t kMagic = 0x42575242, kVersion = 5;
 constexpr uint32_t kPayload = 32 * 1024 * 1024;
 enum Command : uint32_t { Instance = 1, System, Session, Begin, EyeTexture,
   EyePixels, PanelTexture, Panels, Card, Window, End, Haptic, Stop, Probe };
@@ -15,6 +15,7 @@ struct CardInfo {
   uint32_t visible, texture_width, texture_height;
   int32_t rect[4];
   float position[3], orientation[4], width, height;
+  uint32_t eye, serial;  // CardLayer::eye and CardLayer::serial
 };
 struct State {
   uint32_t running, render, focus, panel_ready, recenter;

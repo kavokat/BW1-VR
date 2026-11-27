@@ -21,12 +21,18 @@ void Log(const char* format, ...) {
 bool Drain(ID3D11DeviceContext* context, ID3D11Query* query) {
   context->End(query); context->Flush();
   const ULONGLONG start = GetTickCount64();
+  // Sleep(1) can last much longer than the copy. Yield for the first
+  // milliseconds, then sleep, so a stuck GPU does not hold a core.
+  // GetTickCount64 can step by 16 ms, so the short wait uses the counter.
+  LARGE_INTEGER frequency, first, now;
+  QueryPerformanceFrequency(&frequency); QueryPerformanceCounter(&first);
   for (;;) {
     BOOL done = FALSE;
     HRESULT hr = context->GetData(query, &done, sizeof(done), 0);
     if (hr == S_OK && done) return true;
     if (FAILED(hr) || GetTickCount64() - start > 2000) { Log("FAIL: GPU wait, 0x%08lX", hr); return false; }
-    Sleep(1);
+    QueryPerformanceCounter(&now);
+    Sleep((now.QuadPart - first.QuadPart) * 1000 < 4 * frequency.QuadPart ? 0 : 1);
   }
 }
 }
@@ -148,6 +154,7 @@ int wmain(int argc, wchar_t** argv) {
           layer.texture_width = p->card.texture_width; layer.texture_height = p->card.texture_height;
           memcpy(layer.rect, p->card.rect, sizeof(layer.rect)); memcpy(layer.position, p->card.position, sizeof(layer.position));
           memcpy(layer.orientation, p->card.orientation, sizeof(layer.orientation)); layer.width = p->card.width; layer.height = p->card.height;
+          layer.eye = p->card.eye; layer.serial = p->card.serial;
           screen.StageCard(p->index, layer); break;
         }
         case Window: screen.StageWindow(p->window); break;
