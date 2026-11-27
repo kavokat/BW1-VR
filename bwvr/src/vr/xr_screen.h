@@ -517,8 +517,8 @@ class XrScreen {
   // of them, so its edge is clear (card_edge_clear). mips: the swapchain has
   // mip levels that the CPU makes after each new picture (card_mips). A
   // change takes effect at the next swapchain of a card. Before Start, and
-  // static so the mod can set it with no XrScreen at hand. Both are on when
-  // the mod does not call it (the x64 host).
+  // static so the mod can set it with no XrScreen at hand. The bridge gives
+  // both to the x64 host with the session.
   static void SetCardSending(bool clear_edge, bool mips);
   // HOW A REFUSED FRAME TAKES CARDS AWAY (card_refusals, docs/ui-layer.md,
   // "A refused frame"). 0: the first refused frame stops one card for good.

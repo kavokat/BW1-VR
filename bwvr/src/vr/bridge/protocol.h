@@ -3,7 +3,7 @@
 #include <stddef.h>
 
 namespace bwvr::bridge {
-constexpr uint32_t kMagic = 0x42575242, kVersion = 6;
+constexpr uint32_t kMagic = 0x42575242, kVersion = 7;
 constexpr uint32_t kPayload = 32 * 1024 * 1024;
 enum Command : uint32_t { Instance = 1, System, Session, Begin, EyeTexture,
   EyePixels, PanelTexture, Panels, Card, Window, End, Haptic, Stop, Probe };
@@ -36,6 +36,7 @@ struct Packet {
   float distance, screen_width, half_angle, amplitude, duration;
   uint32_t projection, have_render_pose;
   int32_t card_refusals;  // XrScreen::SetCardRefusals, with Session
+  uint32_t card_edge_clear, card_mips;  // XrScreen::SetCardSending, with Session
   EyeView render_pose[2];
   PanelQuad panels[kPanelQuads];
   CardInfo card;

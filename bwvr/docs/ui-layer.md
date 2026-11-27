@@ -1242,11 +1242,12 @@ facts:
   the two quads of the ring, and all hint cards. With `card_refusals=0` the
   first refused frame turns one kind of card off for good, in this order: the
   ray, the keyboard, the ring, the subtitle card, the hint cards.
-- On SteamVR on the Steam Frame, xrEndFrame gives XR_ERROR_POSE_INVALID for
-  the first frame that has a card with a new swapchain. The poses of all
-  layers of those frames are valid. It is not known if the second frame
-  with the same card goes out. The log line "goes out again after N refused
-  frame(s)" shows it.
+- On SteamVR on the Steam Frame (`xr_bridge=1`), xrEndFrame gives
+  XR_ERROR_POSE_INVALID for each frame with a card, and each card stops
+  after 3 frames. The quad of the interface panel goes out. The poses of all
+  layers of those frames are valid. The panel quad and a card quad differ
+  only in the swapchain: a card has mip levels and a clear edge. It is not
+  known if `card_mips=0` or `card_edge_clear=0` lets the cards go out.
 - With `ui_panel=1` the route of 12.2 does not change: a tooltip never goes to
   the panel. It goes to the card.
 - With `ui_panel=0` the test key Ctrl Shift F11 switches the cards on and off:
@@ -3093,7 +3094,8 @@ each card.
 | `card_send_test_save` | 0 | Test key. For the first N new pictures of the cards that stay for two frames (not a step of a fade, and not the ray), also with no headset: `bwvr-cardsend-NN-levels-FFFFF.bmp` (the levels side by side over a checkerboard) and `bwvr-cardsend-NN-views-FFFFF.bmp` (the model of the view, 26.5), and one line `card send` for each picture |
 
 A change of `card_edge_clear` or `card_mips` takes effect at the next start
-of the game.
+of the game. With `xr_bridge=1` the bridge gives both keys to the x64 host
+with the session.
 
 ```
   openxr: the hint card of the pointing hand has its own swapchain, 808 by 360, 4 mip level(s), a clear edge of 8 texels around the picture, 3 images

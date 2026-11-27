@@ -1925,6 +1925,8 @@ bool XrScreen::StartSession(uint32_t width, uint32_t height, int eyes) {
     p.distance = impl_->distance; p.screen_width = impl_->quad_width;
     p.panel_enabled = impl_->panel_wanted;
     p.card_refusals = g_card_refusals;
+    p.card_edge_clear = g_card_clear_edge ? 1 : 0;
+    p.card_mips = g_card_mips ? 1 : 0;
     if (!remote_->Call(bridge::Session) || !p.result || !remote_->MakeDevice()) return false;
     eyes_ = p.eyes; running_ = true;
     impl_->log("xr bridge    : session ready. Frame submission is synchronous in this mode");
