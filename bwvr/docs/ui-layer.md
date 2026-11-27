@@ -1235,8 +1235,18 @@ facts:
 - The mod stages a card with `XrScreen::StageCard` before `EndFrame`, as
   `StagePanelQuad` does for the Creature panel. It shows only in the frame that
   staged it.
-- When the runtime refuses a frame with a card, `CardFailed` turns that kind
-  of card off: first the subtitle card, and then the hint cards.
+- When the runtime refuses a frame with cards (`card_refusals`, 26.4), each
+  card of that frame gets one strike and stays out of the next frame only.
+  The hold does not send it again. A card with `card_refusals` strikes is off
+  for good (`CardFailed`), with its partners: the ray and the end of the ray,
+  the two quads of the ring, and all hint cards. With `card_refusals=0` the
+  first refused frame turns one kind of card off for good, in this order: the
+  ray, the keyboard, the ring, the subtitle card, the hint cards.
+- On SteamVR on the Steam Frame, xrEndFrame gives XR_ERROR_POSE_INVALID for
+  the first frame that has a card with a new swapchain. The poses of all
+  layers of those frames are valid. It is not known if the second frame
+  with the same card goes out. The log line "goes out again after N refused
+  frame(s)" shows it.
 - With `ui_panel=1` the route of 12.2 does not change: a tooltip never goes to
   the panel. It goes to the card.
 - With `ui_panel=0` the test key Ctrl Shift F11 switches the cards on and off:
@@ -3079,6 +3089,7 @@ each card.
 | --- | --- | --- |
 | `card_edge_clear` | 1 | 1: the clear edge (26.2). 0: the swapchain is the size of the picture, and the quad shows the rect of the picture only |
 | `card_mips` | 1 | 1: up to 4 mip levels, made on the CPU after each new picture. 0: one level |
+| `card_refusals` | 3 | N: each card of a refused frame stays out of the next frame, and a card stops for good after N refused frames (16). 0: the first refused frame stops one card for good |
 | `card_send_test_save` | 0 | Test key. For the first N new pictures of the cards that stay for two frames (not a step of a fade, and not the ray), also with no headset: `bwvr-cardsend-NN-levels-FFFFF.bmp` (the levels side by side over a checkerboard) and `bwvr-cardsend-NN-views-FFFFF.bmp` (the model of the view, 26.5), and one line `card send` for each picture |
 
 A change of `card_edge_clear` or `card_mips` takes effect at the next start
@@ -3088,6 +3099,9 @@ of the game.
   openxr: the hint card of the pointing hand has its own swapchain, 808 by 360, 4 mip level(s), a clear edge of 8 texels around the picture, 3 images
   openxr: the first picture of the hint card of the pointing hand has 0 texels with more color than alpha, so its color is multiplied by its alpha
   openxr: the runtime refused a swapchain of the ring with 4 mip levels (-N), so each card has one level
+  openxr: the runtime refused frame N with the ring, ring of the right eye. Each card of it stays out of the next frame
+  openxr: the ring goes out again after 1 refused frame(s)
+  openxr: the runtime refused 3 frames with the ring, so the items of the ring stay in the eye pictures
   cards        : N new pictures of the cards made ready for their swapchains (card_edge_clear=1, card_mips=1), X ms each on average and Y ms at the most. N of their N rows changed, and N copies of the levels went to the GPU
 card send    : picture N, the ring, 1024 by 1024 px, 4 level(s), a clear edge: made ready in X ms, 0 straight texels. At 0.60 m (0.90 texels a pixel) the shimmer is A the old way and B now (C for the ideal sampler), the edge E and F. At 1.00 m ...
 ```

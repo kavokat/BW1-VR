@@ -520,6 +520,12 @@ class XrScreen {
   // static so the mod can set it with no XrScreen at hand. Both are on when
   // the mod does not call it (the x64 host).
   static void SetCardSending(bool clear_edge, bool mips);
+  // HOW A REFUSED FRAME TAKES CARDS AWAY (card_refusals, docs/ui-layer.md,
+  // "A refused frame"). 0: the first refused frame stops one card for good.
+  // N above 0: each card of a refused frame stays out of the next frame,
+  // and a card stops for good after N refused frames. Before Start. The
+  // bridge gives it to the host with the session.
+  static void SetCardRefusals(int count);
   // THE TEST PICTURES (card_send_test_save=N). For the first N new pictures
   // of the cards, StageCard makes the levels of the picture as SendCard
   // does, also with no session, and gives two pictures to `save`: the

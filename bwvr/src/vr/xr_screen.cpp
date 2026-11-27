@@ -261,6 +261,15 @@ const char* const kCardHolds[kCards] = {"hints", "hints", "subtitles",
                                         "gestures of the miracles"};
 // The runtime refused a frame with a quad of the interface panel.
 bool g_panel_refused = false;
+// HOW A REFUSED FRAME TAKES CARDS AWAY (XrScreen::SetCardRefusals).
+// g_card_refusals 0: the first refused frame stops one card for good, in
+// the order of FinishFrame. N above 0: each card of a refused frame gets one
+// strike and stays out of the next frame only. A card with N strikes stops
+// for good.
+int g_card_refusals = 3;
+int g_card_strikes[kCards] = {};
+bool g_card_out_next[kCards] = {};
+bool g_card_said_back[kCards] = {};
 
 // HOW A CARD GOES INTO ITS SWAPCHAIN (XrScreen::SetCardSending,
 // card_send_math.h).
@@ -1073,6 +1082,7 @@ struct XrScreen::Impl {
                     void* texture);
   void RunLate();
   void SendFrame();
+  bool StrikeCards();
 
   bool MakeD3D11(const LUID& luid);    // Start: the device on that adapter
   bool StartVulkan();                  // Start, with Vulkan
@@ -1914,6 +1924,7 @@ bool XrScreen::StartSession(uint32_t width, uint32_t height, int eyes) {
     p.width = width; p.height = height; p.eyes = eyes >= 2 ? 2 : 1;
     p.distance = impl_->distance; p.screen_width = impl_->quad_width;
     p.panel_enabled = impl_->panel_wanted;
+    p.card_refusals = g_card_refusals;
     if (!remote_->Call(bridge::Session) || !p.result || !remote_->MakeDevice()) return false;
     eyes_ = p.eyes; running_ = true;
     impl_->log("xr bridge    : session ready. Frame submission is synchronous in this mode");
@@ -2503,6 +2514,10 @@ void XrScreen::SetCardSending(bool clear_edge, bool mips) {
   g_card_mips = mips;
 }
 
+void XrScreen::SetCardRefusals(int count) {
+  g_card_refusals = count < 0 ? 0 : (count > 1000 ? 1000 : count);
+}
+
 void XrScreen::SetCardTestSave(int count, CardSaveFn save, LogFn log) {
   g_card_test_left = save != nullptr && count > 0 ? count : 0;
   g_card_test_save = save;
@@ -2626,6 +2641,10 @@ void XrScreen::Impl::BuildCardLevels(CardChain& chain, const CardLayer& card,
 bool XrScreen::Impl::SendCard(int index, const CardLayer& card,
                               XrCompositionLayerQuad* quad) {
   if (g_card_failed[index] || card.pixels == nullptr) return false;
+  if (g_card_out_next[index]) {
+    g_card_out_next[index] = false;
+    return false;
+  }
   const int32_t x = card.rect[0], y = card.rect[1];
   const int32_t w = card.rect[2], h = card.rect[3];
   if (card.texture_width == 0 || card.texture_height == 0 ||
@@ -2844,6 +2863,11 @@ bool XrScreen::Impl::SendCard(int index, const CardLayer& card,
                             card.orientation[2], card.orientation[3]};
   quad->size = {card.width * layout.scale[0], card.height * layout.scale[1]};
   ++chain.layers;
+  if (g_card_strikes[index] > 0 && !g_card_said_back[index]) {
+    g_card_said_back[index] = true;
+    log("  openxr: the %s goes out again after %d refused frame(s)",
+        kCardName[index], g_card_strikes[index]);
+  }
   if (!chain.logged) {
     chain.logged = true;
     log("  openxr: the %s goes out as one quad layer over the projection "
@@ -3797,6 +3821,73 @@ void XrScreen::Impl::SendFrame() {
   InterlockedCompareExchange(&frame_state_now, kFrameNone, kFrameSending);
 }
 
+// A refused frame of the world (g_card_refusals above 0). Each card of the
+// frame gets one strike and stays out of the next frame, and the layers of
+// the hold lose it, because a refused frame shows nothing. A card with
+// g_card_refusals strikes stops for good, with its partner cards: the ray
+// with the end of the ray, the ring with the ring of the right eye, and the
+// hint cards together. False when the frame had no card.
+bool XrScreen::Impl::StrikeCards() {
+  Built& b = built;
+  bool any = false;
+  char names[512] = "";
+  for (int i = 0; i < kCards; ++i) {
+    if (!b.with_card[i] || g_card_failed[i]) continue;
+    any = true;
+    ++g_card_strikes[i];
+    g_card_said_back[i] = false;
+    g_card_out_next[i] = true;
+    if (names[0] != '\0') strncat_s(names, ", ", _TRUNCATE);
+    strncat_s(names, kCardName[i], _TRUNCATE);
+  }
+  if (!any) return false;
+  static int said = 0;
+  if (said < 40) {
+    ++said;
+    log("  openxr: the runtime refused frame %llu with the %s. Each card of "
+        "it stays out of the next frame",
+        static_cast<unsigned long long>(ends), names);
+  }
+  for (int i = 0; i < kCards; ++i) {
+    if (!b.with_card[i] || g_card_failed[i] ||
+        g_card_strikes[i] < g_card_refusals) {
+      continue;
+    }
+    int partner = -1;
+    if (i == kCardRay) partner = kCardRayTip;
+    if (i == kCardRayTip) partner = kCardRay;
+    if (i == kCardRing) partner = kCardRingRight;
+    if (i == kCardRingRight) partner = kCardRing;
+    g_card_failed[i] = true;
+    if (partner >= 0) g_card_failed[partner] = true;
+    if (IsHintCard(i)) {
+      for (int k = 0; k < kCards; ++k) {
+        if (IsHintCard(k)) g_card_failed[k] = true;
+      }
+    }
+    log("  openxr: the runtime refused %d frames with the %s, so the %s "
+        "stay in the eye pictures", g_card_strikes[i], kCardName[i],
+        kCardHolds[i]);
+  }
+  // The hold must not send the refused cards again.
+  HoldGuard hold(*this);
+  uint32_t kept = 0;
+  for (uint32_t n = 0; n < b.layer_count; ++n) {
+    bool card = false;
+    for (int i = 0; i < kCards; ++i) {
+      if (b.with_card[i] &&
+          b.layers[n] == reinterpret_cast<const XrCompositionLayerBaseHeader*>(
+                             &b.card_quads[i])) {
+        card = true;
+      }
+    }
+    if (!card) b.layers[kept++] = b.layers[n];
+  }
+  b.layer_count = kept;
+  for (int i = 0; i < kCards; ++i) b.with_card[i] = false;
+  return true;
+}
+
 // After SendFrame, on the frame thread: the result of xrEndFrame, and the
 // time of BuildFrame and of xrEndFrame for the report.
 void XrScreen::FinishFrame() {
@@ -3834,7 +3925,9 @@ void XrScreen::FinishFrame() {
         }
       }
     }
-    if (b.world) {
+    if (b.world && g_card_refusals > 0 && s.StrikeCards()) {
+      // The cards of the refused frame got their strikes.
+    } else if (b.world) {
       // The runtime refused a frame. A refused frame shows nothing, so a
       // card of that frame must not go in the next one. The ray goes first:
       // it is in many frames, and while it stays, the cards that share a
@@ -4324,7 +4417,7 @@ void XrScreen::Stop() {
   if (remote_) {
     delete remote_; remote_ = nullptr; running_ = false; should_render_ = false;
     impl_->frame_open = false;
-    for (int i = 0; i < kCards; ++i) { g_have_staged_card[i] = false; g_card_failed[i] = false; }
+    for (int i = 0; i < kCards; ++i) { g_have_staged_card[i] = false; g_card_failed[i] = false; g_card_strikes[i] = 0; g_card_out_next[i] = false; g_card_said_back[i] = false; }
     g_have_staged_quad = false; g_have_staged_window = false;
     return;
   }

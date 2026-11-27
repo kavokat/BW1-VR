@@ -1906,6 +1906,8 @@ void ReadSettings() {
   bwvr::XrScreen::SetCardSending(
       GetPrivateProfileIntA("bwvr", "card_edge_clear", 1, path) != 0,
       GetPrivateProfileIntA("bwvr", "card_mips", 1, path) != 0);
+  bwvr::XrScreen::SetCardRefusals(static_cast<int>(
+      GetPrivateProfileIntA("bwvr", "card_refusals", 3, path)));
   bwvr::XrScreen::SetCardTestSave(
       static_cast<int>(
           GetPrivateProfileIntA("bwvr", "card_send_test_save", 0, path)),
